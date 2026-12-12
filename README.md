@@ -32,7 +32,7 @@ reindeer, and the person who lives off their investments.
   they hold.
 - ⏱️ **Prices on their own.** Realtime quotes and daily prices from onvista for stocks, ETFs,
   funds, Bitcoin and Ether, fetched in the background every minute. A security is added as soon as
-  a transaction references it.
+  a transaction references it, and its prices are fetched for as long as someone holds it.
 - 🧾 **Receipts instead of typing.** Upload the PDF receipts of comdirect and onvista bank, and the
   buy, sell or dividend is booked with its date, exchange and fees.
 - 📊 **Charts that answer something.** Gain over time with every buy and sell marked, price and
@@ -133,6 +133,12 @@ Bitstamp or CoinDesk. Renditier still files their daily prices under German mark
 weekdays like all others.
 
 ### Price providers
+
+The server fetches prices only for the securities someone holds, plus those added with
+`renditier stock --add`. A sold-out security keeps its stored prices but gets no new ones, which
+also spares onvista the requests for securities it no longer lists. Buying it again resumes the
+fetching, and the gap it left is filled only as far as the provider's history reaches. The CLI's
+`stock --update` and `data --fetch` still cover every security.
 
 Both providers read the same instrument data from onvista. `provider` (or `RENDITIER__PROVIDER`)
 picks one, and there is no fallback from one to the other.

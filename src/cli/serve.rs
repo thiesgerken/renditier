@@ -1,8 +1,6 @@
 use crate::analysis::price::to_market_time;
 use crate::data::*;
-use crate::models::*;
 use crate::onvista::Provider;
-use crate::schema::stock_infos::dsl::*;
 use crate::{add_missing_stocks, web};
 
 use chrono::{Datelike, Duration, Timelike, Utc};
@@ -74,7 +72,7 @@ async fn refresh_all_infos(
     pool: Pool<ConnectionManager<PgConnection>>,
     provider: Provider,
 ) -> Result<(), Box<dyn Error>> {
-    let stocks = stock_infos.load::<StockInfo>(&mut pool.get()?)?;
+    let stocks = load_tracked_stocks(&mut *pool.get()?)?;
     let failed_isins = refresh_infos(pool, provider, &stocks).await?;
     if !failed_isins.is_empty() {
         error!(
@@ -93,8 +91,7 @@ async fn fetch_data(
     let now = Utc::now();
     let now_market = to_market_time(now);
 
-    let mut connection = pool.get()?;
-    let stocks = stock_infos.load::<StockInfo>(&mut connection)?;
+    let stocks = load_tracked_stocks(&mut *pool.get()?)?;
 
     // do not update data as often in the night and on weekends
     let rt_interval = if now_market.weekday().number_from_monday() >= 6
