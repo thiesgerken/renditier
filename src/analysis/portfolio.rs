@@ -10,6 +10,13 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::error::Error;
 
+/// Whether a position's summed units mean nobody holds it any more. This decides both that its value
+/// is zero and that the server stops fetching its prices. The tolerance is there because
+/// fractional units bought and sold back do not cancel exactly in binary.
+pub fn is_sold_out(units: f64) -> bool {
+    units.abs() < 1e-9
+}
+
 #[derive(Deserialize, Serialize)]
 pub struct Portfolio<T> {
     pub invested: f64,
@@ -134,9 +141,8 @@ where
     // nobody holds any more is precisely the one whose price stops being fetched. Without this
     // a single such position leaves the whole depot's `value` at None, since the total is a
     // try_fold over the parts: one position with a holding of zero cost the whole depot its
-    // market value. The tolerance is there because fractional units bought and sold
-    // back do not cancel exactly in binary.
-    let value = if units.abs() < 1e-9 {
+    // market value.
+    let value = if is_sold_out(units) {
         Some(0.0)
     } else {
         price.as_ref().map(|x| units * x.price.value())

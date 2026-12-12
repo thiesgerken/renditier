@@ -1,3 +1,4 @@
+use crate::analysis::portfolio::is_sold_out;
 use crate::analysis::price::to_market_time;
 use crate::models::*;
 use crate::onvista;
@@ -25,8 +26,7 @@ pub fn load_tracked_stocks(connection: &mut PgConnection) -> QueryResult<Vec<Sto
         .select((transactions::isin, diesel::dsl::sum(transactions::units)))
         .load::<(String, Option<f64>)>(connection)?
         .into_iter()
-        // fractional units bought and sold back do not cancel exactly in binary
-        .filter(|(_, units)| units.is_some_and(|u| u.abs() >= 1e-9))
+        .filter(|(_, units)| units.is_some_and(|u| !is_sold_out(u)))
         .map(|(held_isin, _)| held_isin)
         .collect::<Vec<_>>();
 
