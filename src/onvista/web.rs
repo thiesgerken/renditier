@@ -164,6 +164,7 @@ mod tests {
     use crate::onvista::Provider;
     use crate::onvista::tests::{check_historical, check_info, check_realtime, fixture};
 
+    use chrono::{Duration, TimeZone, Utc};
     use test_log::test;
 
     /// A web page fixture: the page's data, trimmed to what the parsers read.
@@ -217,6 +218,34 @@ mod tests {
         assert_eq!(info.ter, Some(0.0014119));
         let holdings: Vec<Value> = serde_json::from_str(&info.holdings.unwrap()).unwrap();
         assert_eq!(holdings[0]["instrument"]["name"], "Apple");
+    }
+
+    #[test]
+    fn test_parse_etc_info() {
+        let info = etc::parse_info(&page("etc")["snapshot"]).unwrap();
+
+        assert_eq!(info.isin, "DE000EWG2LD7");
+        assert_eq!(info.title, "EUWAX Gold II");
+        assert_eq!(info.kind, "ETC");
+        assert_eq!(info.company.as_deref(), Some("Börse Stuttgart Commodities"));
+        assert_eq!(
+            info.onvista_url,
+            "/derivate/ETCs/128897970-EWG2LD-DE000EWG2LD7"
+        );
+    }
+
+    #[test]
+    fn test_euro_prices_of_a_page() {
+        let prices = euro_prices(snapshot_quotes(&page("etf")["snapshot"]).unwrap()).unwrap();
+
+        // the fixture's second quote is London's in USD
+        assert_eq!(prices.len(), 1);
+        assert_eq!(prices[0].onvista_record_id, 262733170);
+        assert_eq!(prices[0].price, 164.06);
+        assert_eq!(
+            prices[0].date,
+            Utc.with_ymd_and_hms(2026, 12, 11, 20, 58, 41).unwrap() + Duration::milliseconds(310)
+        );
     }
 
     #[test]

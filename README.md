@@ -145,7 +145,9 @@ picks one, and there is no fallback from one to the other.
   currencies none at all. For those, renditier records each day from the exchange's current quote
   (open, high, low, last price and volume) and keeps updating it until the evening, so a security
   added today starts its price history today. Crypto currencies are tracked on every exchange
-  onvista quotes them in euros on.
+  onvista quotes them in euros on. They trade around the clock, but the last update of a day comes up
+  to about 4 hours before midnight German time (on weekends up to 6), so their daily close is that
+  quote rather than the one at midnight and can differ from other sources.
 
 ## 🛠️ Development
 

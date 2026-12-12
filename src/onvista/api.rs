@@ -215,7 +215,8 @@ mod tests {
     #[test(tokio::test)]
     #[ignore = "api.onvista.de answers 429 (bot protection) since 2026-12-04"]
     async fn test_stock_historical() {
-        check_historical(PROVIDER, "DE0007164600").await;
+        let data = check_historical(PROVIDER, "DE0007164600").await;
+        assert!(data.iter().any(|p| p.closing != p.opening));
     }
 
     #[test(tokio::test)]
@@ -233,7 +234,8 @@ mod tests {
     #[test(tokio::test)]
     #[ignore = "api.onvista.de answers 429 (bot protection) since 2026-12-04"]
     async fn test_etf_historical() {
-        check_historical(PROVIDER, "IE00BK5BQT80").await;
+        let data = check_historical(PROVIDER, "IE00BK5BQT80").await;
+        assert!(data.iter().any(|p| p.closing != p.opening));
     }
 
     #[test(tokio::test)]
@@ -251,7 +253,8 @@ mod tests {
     #[test(tokio::test)]
     #[ignore = "api.onvista.de answers 429 (bot protection) since 2026-12-04"]
     async fn test_etc_historical() {
-        check_historical(PROVIDER, "DE000EWG2LD7").await;
+        let data = check_historical(PROVIDER, "DE000EWG2LD7").await;
+        assert!(data.iter().any(|p| p.closing != p.opening));
     }
 
     #[test(tokio::test)]
@@ -269,6 +272,7 @@ mod tests {
     #[test(tokio::test)]
     #[ignore = "api.onvista.de answers 429 (bot protection) since 2026-12-04"]
     async fn test_crypto_historical() {
-        check_historical(PROVIDER, "EU000A2YZK67").await;
+        let data = check_historical(PROVIDER, "EU000A2YZK67").await;
+        assert!(data.iter().any(|p| p.closing != p.opening));
     }
 }
