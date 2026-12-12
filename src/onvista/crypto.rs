@@ -17,7 +17,8 @@ pub fn parse_info(snapshot: &Value) -> Result<StockInfo, Box<dyn Error>> {
         )
         .into());
     }
-    let title = get_string(&snapshot["instrument"]["name"]).ok_or("error parsing title")?;
+    // the instrument's name is the pair, which the website calls e.g. "Bitcoin Kurs in Euro"
+    let title = get_string(&details["nameCurrencyFrom"]).ok_or("error parsing title")?;
 
     parse_base_info(snapshot, EntityType::Crypto, title, None, currency)
 }

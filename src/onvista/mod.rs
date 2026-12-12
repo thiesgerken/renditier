@@ -1,16 +1,17 @@
+mod api;
 mod crypto;
 mod etc;
 mod etf;
 mod json_utils;
 mod stock;
+mod web;
 
 use crate::models::*;
 use crate::onvista::json_utils::*;
 
-use chrono::{DateTime, NaiveDate};
+use chrono::NaiveDate;
 use chrono_tz::Tz;
-use itertools::izip;
-use log::debug;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::error::Error;
 
@@ -18,11 +19,22 @@ use std::error::Error;
 /// currencies are quoted in UTC, but their daily prices are filed the same way.
 pub const EXCHANGE_TIMEZONE: Tz = chrono_tz::Europe::Berlin;
 
-const API_URL: &str = "https://api.onvista.de/api/v1";
 const WEBSITE_URL: &str = "https://www.onvista.de";
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:97.0) Gecko/20100101 Firefox/97.0";
 
-/// onvista's classification of instruments, which decides the API endpoints to use.
+/// Where renditier reads onvista's data from, fixed by configuration. Both read the same snapshots
+/// and differ in what they can reach: see the README for their limits.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    /// onvista's JSON API at api.onvista.de
+    OnvistaApi,
+    /// the data embedded in the pages of www.onvista.de
+    #[default]
+    OnvistaWeb,
+}
+
+/// onvista's classification of instruments, which decides where their data comes from.
 #[derive(Debug, Clone, Copy)]
 enum EntityType {
     Fund,
@@ -63,16 +75,6 @@ impl EntityType {
         }
     }
 
-    /// The prefix of the type's own endpoints, which find an instrument by its ISIN.
-    fn api_path(self) -> Option<&'static str> {
-        match self {
-            Self::Fund => Some("funds"),
-            Self::Stock => Some("stocks"),
-            Self::Derivative => Some("derivatives"),
-            Self::Crypto => None,
-        }
-    }
-
     /// value of `StockInfo::kind`
     fn kind(self) -> &'static str {
         match self {
@@ -84,126 +86,37 @@ impl EntityType {
     }
 }
 
-pub async fn get_info(needle: &str) -> Result<(StockInfo, Vec<StockExchange>), Box<dyn Error>> {
-    let params = qstring::QString::new(vec![("searchValue", needle)]);
-    let results = get_json(&format!("instruments/query?{params}")).await?;
-    let hit = get_array(&results["list"])
-        .and_then(|list| list.first())
-        .ok_or_else(|| format!("onvista search for {needle} returned nothing"))?;
-    let entity_type = EntityType::from_api_name(
-        &get_string(&hit["entityType"]).ok_or("error parsing entity type")?,
-    )?;
-    let isin = get_string(&hit["isin"]).ok_or("error parsing isin")?;
-    debug!("recognized {needle} as {entity_type:?} {isin}");
-
-    let snapshot = match entity_type {
-        EntityType::Crypto => {
-            let entity_value =
-                get_string(&hit["entityValue"]).ok_or("error parsing entity value")?;
-            get_crypto_snapshot(&entity_value).await?
-        }
-        _ => get_instrument_json(entity_type, &isin, "snapshot").await?,
-    };
-    let info = match entity_type {
-        EntityType::Fund => etf::parse_info(
-            &snapshot,
-            &get_instrument_json(entity_type, &isin, "breakdowns").await?,
-        )?,
-        EntityType::Stock => stock::parse_info(
-            &snapshot,
-            &get_instrument_json(entity_type, &isin, "company_snapshot").await?,
-        )?,
-        EntityType::Derivative => etc::parse_info(&snapshot)?,
-        EntityType::Crypto => crypto::parse_info(&snapshot)?,
-    };
-    let quotes = match entity_type {
-        EntityType::Crypto => vec![get_crypto_quote(&isin).await?],
-        _ => snapshot_quotes(&snapshot)?.clone(),
-    };
-    let exchanges = quotes
-        .iter()
-        .filter(|q| is_euro_quote(q))
-        .map(|q| parse_exchange(&info.isin, q).ok_or_else(|| format!("error parsing quote {q}")))
-        .collect::<Result<Vec<_>, _>>()?;
-    if exchanges.is_empty() {
-        return Err(format!("onvista has no euro listing for {isin}").into());
+pub async fn get_info(
+    provider: Provider,
+    needle: &str,
+) -> Result<(StockInfo, Vec<StockExchange>), Box<dyn Error>> {
+    match provider {
+        Provider::OnvistaApi => api::get_info(needle).await,
+        Provider::OnvistaWeb => web::get_info(needle).await,
     }
-
-    Ok((info, exchanges))
 }
 
-pub async fn get_data_realtime(stock: &StockInfo) -> Result<Vec<RealtimePrice>, Box<dyn Error>> {
-    let entity_type = EntityType::from_kind(&stock.kind)?;
-    let quotes = match entity_type {
-        EntityType::Crypto => vec![get_crypto_quote(&stock.isin).await?],
-        _ => {
-            let snapshot = get_instrument_json(entity_type, &stock.isin, "snapshot").await?;
-            snapshot_quotes(&snapshot)?.clone()
-        }
-    };
-
-    Ok(quotes
-        .iter()
-        .filter(|q| is_euro_quote(q))
-        .map(|q| parse_price(q).ok_or_else(|| format!("error parsing quote {q}")))
-        .collect::<Result<Vec<_>, _>>()?)
+pub async fn get_data_realtime(
+    provider: Provider,
+    stock: &StockInfo,
+) -> Result<Vec<RealtimePrice>, Box<dyn Error>> {
+    match provider {
+        Provider::OnvistaApi => api::get_data_realtime(stock).await,
+        Provider::OnvistaWeb => web::get_data_realtime(stock).await,
+    }
 }
 
+/// The daily prices of one exchange from `start` on, as far as the provider reaches.
 pub async fn get_data_historical(
+    provider: Provider,
     stock: &StockInfo,
     onvista_record_id: i32,
     start: NaiveDate,
 ) -> Result<Vec<HistoricalPrice>, Box<dyn Error>> {
-    let entity_type = EntityType::from_kind(&stock.kind)?;
-    let history = get_json(&format!(
-        "instruments/{}/ISIN:{}/eod_history?idNotation={onvista_record_id}&range=Y5&startDate={}",
-        entity_type.api_name(),
-        stock.isin,
-        start.format("%Y-%m-%d"),
-    ))
-    .await?;
-
-    let dates = get_array(&history["datetimeLast"])
-        .ok_or("error obtaining dates")?
-        .iter()
-        .map(|t| {
-            get_i64(t)
-                .and_then(|secs| DateTime::from_timestamp(secs, 0))
-                .map(|datetime| datetime.date_naive())
-                .ok_or_else(|| format!("error parsing date {t}"))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let column = |name: &str| {
-        get_array(&history[name])
-            .ok_or_else(|| format!("error obtaining {name} values"))?
-            .iter()
-            .map(|x| get_f64(x).ok_or_else(|| format!("error parsing {name} value {x}")))
-            .collect::<Result<Vec<_>, _>>()
-    };
-
-    Ok(izip!(
-        dates,
-        column("first")?,
-        column("last")?,
-        column("low")?,
-        column("high")?,
-        column("volume")?
-    )
-    .map(
-        |(date, opening, closing, low, high, volume)| HistoricalPrice {
-            date,
-            opening,
-            closing,
-            low,
-            high,
-            volume: volume as i32,
-            onvista_record_id,
-        },
-    )
-    // onvista fills days before an instrument existed (e.g. Ether before 2015-08) with zeros,
-    // which are no prices
-    .filter(|p| p.closing > 0.0)
-    .collect())
+    match provider {
+        Provider::OnvistaApi => api::get_data_historical(stock, onvista_record_id, start).await,
+        Provider::OnvistaWeb => web::get_data_historical(stock, onvista_record_id).await,
+    }
 }
 
 /// Fills the fields that all kinds of instruments share and leaves the kind-specific ones empty.
@@ -251,55 +164,6 @@ fn parse_base_info(
     })
 }
 
-/// Fetches one of the per-instrument endpoints, e.g. `snapshot`.
-async fn get_instrument_json(
-    entity_type: EntityType,
-    isin: &str,
-    endpoint: &str,
-) -> Result<Value, Box<dyn Error>> {
-    let api_path = entity_type
-        .api_path()
-        .ok_or_else(|| format!("onvista has no {entity_type:?} endpoints"))?;
-    get_json(&format!("{api_path}/ISIN:{isin}/{endpoint}")).await
-}
-
-/// onvista does not find the snapshot of a crypto currency by its ISIN, only by its entity value
-/// (e.g. `BTCEUR`).
-async fn get_crypto_snapshot(entity_value: &str) -> Result<Value, Box<dyn Error>> {
-    get_json(&format!(
-        "instruments/{}/{entity_value}/snapshot",
-        EntityType::Crypto.api_name()
-    ))
-    .await
-}
-
-/// The quote of a crypto currency on onvista's default exchange for it (e.g. Bitstamp for Bitcoin,
-/// CoinDesk Data for Ether), the one exchange renditier tracks it on. The snapshot's quote list is
-/// no alternative: it holds Bitfinex quotes in EUR and USD alike.
-async fn get_crypto_quote(isin: &str) -> Result<Value, Box<dyn Error>> {
-    get_json(&format!(
-        "instruments/{}/ISIN:{isin}/quote",
-        EntityType::Crypto.api_name()
-    ))
-    .await
-}
-
-async fn get_json(path: &str) -> Result<Value, Box<dyn Error>> {
-    let url = format!("{API_URL}/{path}");
-    debug!("Making request to {url}");
-    let resp = reqwest::Client::new()
-        .get(&url)
-        .header("User-Agent", USER_AGENT)
-        .send()
-        .await?;
-
-    if !resp.status().is_success() {
-        return Err(format!("Request to {url} unsuccessful: status {}", resp.status()).into());
-    }
-
-    Ok(serde_json::from_str(&resp.text().await?)?)
-}
-
 /// One entry per exchange the instrument is traded on.
 fn snapshot_quotes(snapshot: &Value) -> Result<&Vec<Value>, &'static str> {
     get_array(&snapshot["quoteList"]["list"]).ok_or("error parsing quote list")
@@ -309,6 +173,28 @@ fn snapshot_quotes(snapshot: &Value) -> Result<&Vec<Value>, &'static str> {
 /// CHF) would pass its foreign prices off as euros.
 fn is_euro_quote(quote: &Value) -> bool {
     get_string(&quote["isoCurrency"]).as_deref() == Some("EUR")
+}
+
+/// The euro exchanges among the quotes; an instrument without any is of no use to renditier.
+fn euro_exchanges(isin: &str, quotes: &[Value]) -> Result<Vec<StockExchange>, Box<dyn Error>> {
+    let exchanges = quotes
+        .iter()
+        .filter(|q| is_euro_quote(q))
+        .map(|q| parse_exchange(isin, q).ok_or_else(|| format!("error parsing quote {q}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    if exchanges.is_empty() {
+        return Err(format!("onvista has no euro listing for {isin}").into());
+    }
+
+    Ok(exchanges)
+}
+
+fn euro_prices(quotes: &[Value]) -> Result<Vec<RealtimePrice>, Box<dyn Error>> {
+    Ok(quotes
+        .iter()
+        .filter(|q| is_euro_quote(q))
+        .map(|q| parse_price(q).ok_or_else(|| format!("error parsing quote {q}")))
+        .collect::<Result<Vec<_>, _>>()?)
 }
 
 fn parse_exchange(isin: &str, quote: &Value) -> Option<StockExchange> {
@@ -442,8 +328,8 @@ mod tests {
         );
     }
 
-    async fn check_info(isin: &str, kind: &str) {
-        let (info, exs) = get_info(isin).await.unwrap();
+    pub(super) async fn check_info(provider: Provider, isin: &str, kind: &str) {
+        let (info, exs) = get_info(provider, isin).await.unwrap();
 
         log::info!("{info:?}");
         log::info!("{exs:?}");
@@ -453,17 +339,19 @@ mod tests {
         assert_ne!(exs.len(), 0);
     }
 
-    async fn check_realtime(isin: &str) {
-        let (info, _) = get_info(isin).await.unwrap();
+    pub(super) async fn check_realtime(provider: Provider, isin: &str) {
+        let (info, _) = get_info(provider, isin).await.unwrap();
 
-        let data = get_data_realtime(&info).await.unwrap();
+        let data = get_data_realtime(provider, &info).await.unwrap();
         assert_ne!(data.len(), 0)
     }
 
-    async fn check_historical(isin: &str) {
-        let (info, exs) = get_info(isin).await.unwrap();
+    /// The prices of the instrument's first exchange from two weeks ago on.
+    pub(super) async fn check_historical(provider: Provider, isin: &str) -> Vec<HistoricalPrice> {
+        let (info, exs) = get_info(provider, isin).await.unwrap();
 
         let data = get_data_historical(
+            provider,
             &info,
             exs[0].onvista_record_id,
             Utc::now()
@@ -477,66 +365,6 @@ mod tests {
 
         // (this might actually fail, the exchange could be inactive for the stock)
         assert_ne!(data.len(), 0);
-        assert!(data.iter().any(|p| p.closing != p.opening));
-    }
-
-    #[test(tokio::test)]
-    async fn test_stock_info() {
-        check_info("DE0007164600", "Aktie").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_stock_realtime() {
-        check_realtime("DE0007164600").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_stock_historical() {
-        check_historical("DE0007164600").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_etf_info() {
-        check_info("IE00BK5BQT80", "ETF").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_etf_realtime() {
-        check_realtime("IE00BK5BQT80").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_etf_historical() {
-        check_historical("IE00BK5BQT80").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_etc_info() {
-        check_info("DE000EWG2LD7", "ETC").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_etc_realtime() {
-        check_realtime("DE000EWG2LD7").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_etc_historical() {
-        check_historical("DE000EWG2LD7").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_crypto_info() {
-        check_info("EU000A2YZK67", "Krypto").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_crypto_realtime() {
-        check_realtime("EU000A2YZK67").await
-    }
-
-    #[test(tokio::test)]
-    async fn test_crypto_historical() {
-        check_historical("EU000A2YZK67").await
+        data
     }
 }

@@ -1,5 +1,6 @@
 use crate::data::*;
 use crate::models::*;
+use crate::onvista::Provider;
 use crate::schema::stock_infos::dsl::*;
 use crate::serialization::*;
 
@@ -54,7 +55,11 @@ pub fn build() -> Command {
         )
 }
 
-pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &ArgMatches) {
+pub async fn handle(
+    pool: Pool<ConnectionManager<PgConnection>>,
+    provider: Provider,
+    sub_matches: &ArgMatches,
+) {
     let mut connection = pool.get().unwrap();
 
     if *sub_matches.get_one::<bool>("fetch").unwrap() {
@@ -75,7 +80,7 @@ pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &A
             "Updating realtime data for {} stocks",
             stocks_rt_update.len()
         );
-        if let Err(e) = fetch_realtime(pool.clone(), &stocks_rt_update).await {
+        if let Err(e) = fetch_realtime(pool.clone(), provider, &stocks_rt_update).await {
             error!("Could not update realtime data: {}", e)
         }
 
@@ -90,7 +95,7 @@ pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &A
             "Updating historical data for {} stocks",
             stocks_hist_update.len()
         );
-        if let Err(e) = fetch_historical(pool.clone(), &stocks_hist_update).await {
+        if let Err(e) = fetch_historical(pool.clone(), provider, &stocks_hist_update).await {
             error!("Could not update historical data: {}", e)
         }
     } else if *sub_matches.get_one::<bool>("export").unwrap() {

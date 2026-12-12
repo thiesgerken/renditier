@@ -1,0 +1,98 @@
+{
+  "snapshot": {
+    "instrument": {
+      "entityType": "STOCK",
+      "entityValue": "82849",
+      "name": "SAP",
+      "urls": {
+        "NEWS": "https://www.onvista.de/news/aktien/SAP-News-DE0007164600",
+        "WEBSITE": "https://www.onvista.de/aktien/SAP-Aktie-DE0007164600"
+      },
+      "isin": "DE0007164600",
+      "wkn": "716460"
+    },
+    "quoteList": {
+      "list": [
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "DLY",
+          "open": 185.06,
+          "high": 185.22,
+          "low": 180.94,
+          "last": 182.54,
+          "datetimeLast": "2026-12-11T20:51:20.520+00:00",
+          "bid": 182.32,
+          "datetimeBid": "2026-12-11T20:59:14.690+00:00",
+          "totalVolume": 2092177,
+          "market": {
+            "name": "Xetra",
+            "codeExchange": "GER",
+            "idNotation": 163500
+          }
+        },
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "DLY",
+          "open": 183.09,
+          "high": 182.92,
+          "low": 181.6,
+          "last": 183.2,
+          "datetimeLast": "2026-12-11T16:30:00.217+00:00",
+          "bid": 177.68,
+          "datetimeBid": "2026-12-11T12:02:11.976+00:00",
+          "totalVolume": 132329,
+          "market": {
+            "name": "LSE European TR",
+            "codeExchange": "LST",
+            "idNotation": 39748696
+          }
+        }
+      ]
+    },
+    "company": {
+      "name": "SAP SE"
+    },
+    "stocksDetails": {
+      "shortName": "SAP SE"
+    },
+    "stocksFigure": {
+      "isoCurrency": "EUR"
+    }
+  },
+  "company": {
+    "profile": [
+      {
+        "type": "NewsParagraph",
+        "value": "Die SAP AG unterstützt Firmen jeder Größe und Branche, ihr Geschäft profitabel zu betreiben, sich kontinuierlich anzupassen und nachhaltig zu wachsen. Dabei können Unternehmen jeder Größenordnung und Branche auf die Angebote der SAP AG zurück greifen. Das Unternehmen zählt seit 1995 zu den DAX-Unternehmen. Ziel der Unternehmensstrategie ist es, ihre Position in den bestehenden Marktkategorien Anwendungen, Analytik und Mobile Lösungen zu stärken und sich in den Kategorien Cloude-Lösungen und Datenbanken zu positionieren. Mit mehr als 25 branchenspezifischen Lösungen bietet SAP Kernprozesse in Industrien wie Handel, Finanzen, High-Tech, im Gesundheitswesen und öffentlichen Verwaltungen. Die Tochter der SAP AG, die SAP Deutschland AG & Co. KG, hat ihren unternehmerischen Fokus auf den Geschäftsfeldern Vertrieb, Beratung, Schulung und Marketing. Neben der SAP Aktie, werden u.a. auch die Aktien von HEILER SOFTWARE AG, MAGIX AG, PSI AG und VARETIS der Branche Standardsoftware zugeordnet."
+      }
+    ]
+  },
+  "eodHistory": {
+    "history": [
+      {
+        "datetime": "2026-12-09T12:00:00.000Z",
+        "first": 193.68,
+        "last": 193.22,
+        "high": 195.06,
+        "low": 191.94,
+        "volume": 1617866
+      },
+      {
+        "datetime": "2026-12-10T12:00:00.000Z",
+        "first": 191.02,
+        "last": 186.6,
+        "high": 191.4,
+        "low": 186.14,
+        "volume": 1883567
+      },
+      {
+        "datetime": "2026-12-11T12:00:00.000Z",
+        "first": 183.1,
+        "last": 183.12,
+        "high": 183.68,
+        "low": 180.94,
+        "volume": 2093394
+      }
+    ]
+  }
+}

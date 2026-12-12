@@ -20,13 +20,14 @@ use std::iter::successors;
 /// picks the endpoints its prices come from, so a stale kind cuts an instrument off from prices.
 pub async fn refresh_infos(
     pool: Pool<ConnectionManager<PgConnection>>,
+    provider: onvista::Provider,
     stocks: &[StockInfo],
 ) -> Result<Vec<String>, Box<dyn Error>> {
     let mut connection = pool.get()?;
     let mut failed_isins = Vec::new();
 
     for stock in stocks {
-        let new_info = match onvista::get_info(&stock.isin).await {
+        let new_info = match onvista::get_info(provider, &stock.isin).await {
             Ok((new_info, _)) => new_info,
             Err(e) => {
                 error!("Error obtaining stock info for {}: {}", stock.isin, e);
@@ -59,6 +60,7 @@ pub async fn refresh_infos(
 
 pub async fn fetch_realtime(
     pool: Pool<ConnectionManager<PgConnection>>,
+    provider: onvista::Provider,
     stocks: &[&StockInfo],
 ) -> Result<(), Box<dyn Error>> {
     let mut connection = pool.get()?;
@@ -67,7 +69,7 @@ pub async fn fetch_realtime(
         .load::<StockExchange>(&mut connection)?;
 
     for s in stocks {
-        match onvista::get_data_realtime(s).await {
+        match onvista::get_data_realtime(provider, s).await {
             Ok(data) => {
                 let original_len = data.len();
                 let data = data
@@ -115,6 +117,7 @@ pub async fn fetch_realtime(
 
 pub async fn fetch_historical(
     pool: Pool<ConnectionManager<PgConnection>>,
+    provider: onvista::Provider,
     stocks: &[&StockInfo],
 ) -> Result<(), Box<dyn Error>> {
     let mut connection = pool.get()?;
@@ -143,11 +146,12 @@ pub async fn fetch_historical(
 
             for t in grab_dates {
                 info!(
-                    "Requesting 5 years of data for {} @ {} starting from {}",
+                    "Requesting historical data for {} @ {} starting from {}",
                     ex.isin, ex.code, t
                 );
 
                 match onvista::get_data_historical(
+                    provider,
                     s,
                     ex.onvista_record_id,
                     to_market_time(t).date(),

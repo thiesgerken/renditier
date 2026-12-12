@@ -111,7 +111,10 @@ struct StockDummy {
     isin: String,
 }
 
-pub async fn add_missing_stocks(pool: Pool<ConnectionManager<PgConnection>>) {
+pub async fn add_missing_stocks(
+    pool: Pool<ConnectionManager<PgConnection>>,
+    provider: onvista::Provider,
+) {
     let mut connection = pool.get().unwrap();
 
     let isins = diesel::sql_query("SELECT isin FROM missing_stocks")
@@ -128,7 +131,7 @@ pub async fn add_missing_stocks(pool: Pool<ConnectionManager<PgConnection>>) {
     info!("Trying to obtain stock infos for {} stocks", isins.len());
 
     for isin in isins.into_iter() {
-        match onvista::get_info(&isin).await {
+        match onvista::get_info(provider, &isin).await {
             Ok((si, exs)) => {
                 diesel::insert_into(crate::schema::stock_infos::table)
                     .values(&si)

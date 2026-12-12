@@ -30,7 +30,7 @@ reindeer, and the person who lives off their investments.
 - 🔍 **Every position, every period.** Positions with value, gain and return, a table of periods,
   and the allocation by holding, sector, currency and country, looking through funds into what
   they hold.
-- ⏱️ **Prices on their own.** Realtime quotes and full price history from onvista for stocks, ETFs,
+- ⏱️ **Prices on their own.** Realtime quotes and daily prices from onvista for stocks, ETFs,
   funds, Bitcoin and Ether, fetched in the background every minute. A security is added as soon as
   a transaction references it.
 - 🧾 **Receipts instead of typing.** Upload the PDF receipts of comdirect and onvista bank, and the
@@ -117,6 +117,7 @@ configuration.
 | Key | Default | Meaning |
 |---|---|---|
 | `database` | `postgres://localhost/stocks` | The Postgres connection URL. |
+| `provider` | `onvista_web` | Where the onvista data comes from: `onvista_web` (the website) or `onvista_api` (its JSON API), see below. An unknown value stops the program at startup. |
 | `timezone` | `Europe/Berlin` | The users' time zone (IANA name). It decides where "today", weeks, months and years begin and on which day a transaction counts. An unknown name stops the program at startup. |
 | `web.address` | `127.0.0.1` | The address to listen on; `0.0.0.0` in a container. |
 | `web.port` | `8383` | The port to listen on. |
@@ -128,8 +129,23 @@ configuration.
 Exchange and receipt times are not affected by `timezone`: onvista quotes German exchanges and the
 supported banks issue German receipts, so their times are always read as German local time. Crypto
 currencies are the exception: onvista quotes them around the clock and in UTC, from sources such as
-Bitstamp (Bitcoin) or CoinDesk (Ether). Renditier still files their daily prices under German market
-hours and weekdays like all others.
+Bitstamp or CoinDesk. Renditier still files their daily prices under German market hours and
+weekdays like all others.
+
+### Price providers
+
+Both providers read the same instrument data from onvista. `provider` (or `RENDITIER__PROVIDER`)
+picks one, and there is no fallback from one to the other.
+
+- `onvista_api` reads `api.onvista.de` and gets up to 15 years of daily prices for every
+  instrument. Since December 2026 onvista's bot protection answers most of its calls with HTTP 429,
+  so it is no longer the default.
+- `onvista_web` (the default) reads the data embedded in the pages of `www.onvista.de`. The pages
+  carry far less history: stocks get the last month of daily prices, ETFs, ETCs and crypto
+  currencies none at all. For those, renditier records each day from the exchange's current quote
+  (open, high, low, last price and volume) and keeps updating it until the evening, so a security
+  added today starts its price history today. Crypto currencies are tracked on every exchange
+  onvista quotes them in euros on.
 
 ## 🛠️ Development
 

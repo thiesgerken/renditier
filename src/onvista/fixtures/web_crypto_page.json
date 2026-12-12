@@ -1,0 +1,70 @@
+{
+  "snapshot": {
+    "instrument": {
+      "entityType": "CRYPTO",
+      "entityValue": "BTCEUR",
+      "name": "Bitcoin Kurs in Euro",
+      "urls": {
+        "WEBSITE": "https://www.onvista.de/kryptowaehrungen/Bitcoin-Euro-BTC-EUR"
+      },
+      "isin": "EU000A2YZK67",
+      "wkn": "A2YZK6"
+    },
+    "quoteList": {
+      "list": [
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "RLT",
+          "open": 43545.79,
+          "high": 44813.83,
+          "low": 43534.03,
+          "last": 44455.46,
+          "datetimeLast": "2026-12-12T17:07:42.698+00:00",
+          "bid": 44460.02,
+          "datetimeBid": "2026-12-12T17:07:48.082+00:00",
+          "totalVolume": 3096,
+          "market": {
+            "name": "Bitstamp Currencies",
+            "codeExchange": "BTC",
+            "idNotation": 213086260
+          }
+        },
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "RLT",
+          "open": 43553.195355,
+          "high": 44801.884098,
+          "low": 43537.943374,
+          "last": 44469.945052,
+          "datetimeLast": "2026-12-12T17:07:47.000+00:00",
+          "totalVolume": 837.71597,
+          "market": {
+            "name": "CoinDesk Data",
+            "codeExchange": "CCD",
+            "idNotation": 431416225
+          }
+        },
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "RLT",
+          "open": 43631,
+          "high": 44777,
+          "low": 43631,
+          "last": 44609,
+          "datetimeLast": "2026-12-12T17:00:33.000+00:00",
+          "totalVolume": 1,
+          "market": {
+            "name": "Bitfinex",
+            "codeExchange": "BFN",
+            "idNotation": 234033038
+          }
+        }
+      ]
+    },
+    "cryptoDetails": {
+      "isoCurrency": "EUR",
+      "isoCurrencyFrom": "BTC",
+      "nameCurrencyFrom": "Bitcoin"
+    }
+  }
+}
