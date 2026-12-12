@@ -1,6 +1,7 @@
 use crate::analysis::price::to_market_time;
 use crate::data::*;
 use crate::models::*;
+use crate::onvista::Provider;
 use crate::schema::stock_infos::dsl::*;
 use crate::{add_missing_stocks, web};
 
@@ -71,9 +72,10 @@ const INFO_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_sec
 
 async fn refresh_all_infos(
     pool: Pool<ConnectionManager<PgConnection>>,
+    provider: Provider,
 ) -> Result<(), Box<dyn Error>> {
     let stocks = stock_infos.load::<StockInfo>(&mut pool.get()?)?;
-    let failed_isins = refresh_infos(pool, &stocks).await?;
+    let failed_isins = refresh_infos(pool, provider, &stocks).await?;
     if !failed_isins.is_empty() {
         error!(
             "Could not refresh {} stock info(s): {}",
@@ -84,7 +86,10 @@ async fn refresh_all_infos(
     Ok(())
 }
 
-async fn fetch_data(pool: Pool<ConnectionManager<PgConnection>>) -> Result<(), Box<dyn Error>> {
+async fn fetch_data(
+    pool: Pool<ConnectionManager<PgConnection>>,
+    provider: Provider,
+) -> Result<(), Box<dyn Error>> {
     let now = Utc::now();
     let now_market = to_market_time(now);
 
@@ -113,7 +118,7 @@ async fn fetch_data(pool: Pool<ConnectionManager<PgConnection>>) -> Result<(), B
             "Updating realtime data for {} stocks",
             stocks_rt_update.len()
         );
-        if let Err(e) = fetch_realtime(pool.clone(), &stocks_rt_update).await {
+        if let Err(e) = fetch_realtime(pool.clone(), provider, &stocks_rt_update).await {
             error!("Could not update realtime data: {}", e)
         }
     }
@@ -140,7 +145,7 @@ async fn fetch_data(pool: Pool<ConnectionManager<PgConnection>>) -> Result<(), B
             "Updating historical data for {} stocks",
             stocks_hist_update.len()
         );
-        if let Err(e) = fetch_historical(pool.clone(), &stocks_hist_update).await {
+        if let Err(e) = fetch_historical(pool.clone(), provider, &stocks_hist_update).await {
             error!("Could not update historical data: {}", e)
         }
     }
@@ -151,6 +156,7 @@ async fn fetch_data(pool: Pool<ConnectionManager<PgConnection>>) -> Result<(), B
 pub async fn handle(
     sub_matches: &ArgMatches,
     pool: Pool<ConnectionManager<PgConnection>>,
+    provider: Provider,
     mut config: Config,
     database: String,
     timezone: Tz,
@@ -182,17 +188,17 @@ pub async fn handle(
         loop {
             interval.tick().await;
 
-            add_missing_stocks(pool.clone()).await;
+            add_missing_stocks(pool.clone(), provider).await;
 
             // ponytail: kept in memory, so every restart refreshes too; that is cheap enough
             if last_info_refresh.is_none_or(|t| t.elapsed() >= INFO_REFRESH_INTERVAL) {
                 last_info_refresh = Some(Instant::now());
-                refresh_all_infos(pool.clone())
+                refresh_all_infos(pool.clone(), provider)
                     .await
                     .unwrap_or_else(|e| error!("Error refreshing stock infos: {}", e));
             }
 
-            fetch_data(pool.clone())
+            fetch_data(pool.clone(), provider)
                 .await
                 .unwrap_or_else(|e| error!("Error fetching new price data: {}", e));
         }

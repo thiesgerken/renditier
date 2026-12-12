@@ -57,13 +57,13 @@ fn main() {
         } else if let Some(sub_matches) = matches.subcommand_matches("user") {
             cli::user::handle(&mut connection, sub_matches);
         } else if let Some(sub_matches) = matches.subcommand_matches("stock") {
-            cli::stock::handle(pool, sub_matches).await;
+            cli::stock::handle(pool, config.provider, sub_matches).await;
         } else if let Some(sub_matches) = matches.subcommand_matches("transaction") {
             cli::transaction::handle(&mut connection, sub_matches);
         } else if let Some(sub_matches) = matches.subcommand_matches("account") {
             cli::account::handle(&mut connection, sub_matches);
         } else if let Some(sub_matches) = matches.subcommand_matches("data") {
-            cli::data::handle(pool, sub_matches).await;
+            cli::data::handle(pool, config.provider, sub_matches).await;
         } else if let Some(sub_matches) = matches.subcommand_matches("import") {
             cli::import::handle(&mut connection, sub_matches);
         } else if let Some(sub_matches) = matches.subcommand_matches("export") {
@@ -73,6 +73,7 @@ fn main() {
             cli::serve::handle(
                 sub_matches,
                 pool,
+                config.provider,
                 config.web,
                 config.database,
                 config.timezone,

@@ -54,6 +54,7 @@ pub struct Config {
     pub database: String,
     // the users' time zone: where their days, weeks and years begin
     pub timezone: Tz,
+    pub provider: crate::onvista::Provider,
     pub web: serve::Config,
     pub receipts: crate::receipts::Config,
 }
@@ -64,6 +65,7 @@ impl Default for Config {
             database: "postgres://localhost/stocks".into(),
             verbosity: 0,
             timezone: chrono_tz::Europe::Berlin,
+            provider: Default::default(),
             web: Default::default(),
             receipts: Default::default(),
         }
@@ -115,26 +117,48 @@ pub fn merge_settings(
 mod tests {
     use super::*;
 
-    fn parse(timezone: Option<&str>) -> Result<Config, config::ConfigError> {
+    use crate::onvista::Provider;
+
+    fn parse(key: &str, value: Option<&str>) -> Result<Config, config::ConfigError> {
         let mut settings = config::Config::builder();
-        if let Some(tz) = timezone {
-            settings = settings.set_override("timezone", tz).unwrap();
+        if let Some(value) = value {
+            settings = settings.set_override(key, value).unwrap();
         }
         settings.build().unwrap().try_deserialize()
     }
 
     #[test]
     fn the_time_zone_is_optional() {
-        assert_eq!(parse(None).unwrap().timezone, Config::default().timezone);
         assert_eq!(
-            parse(Some("America/New_York")).unwrap().timezone,
+            parse("timezone", None).unwrap().timezone,
+            Config::default().timezone
+        );
+        assert_eq!(
+            parse("timezone", Some("America/New_York"))
+                .unwrap()
+                .timezone,
             chrono_tz::America::New_York
         );
     }
 
     #[test]
     fn an_unknown_time_zone_is_an_error() {
-        let error = parse(Some("Mars/Olympus_Mons")).unwrap_err().to_string();
+        let error = parse("timezone", Some("Mars/Olympus_Mons"))
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("Mars/Olympus_Mons"), "{}", error);
+    }
+
+    #[test]
+    fn the_provider_defaults_to_the_website() {
+        assert_eq!(
+            parse("provider", None).unwrap().provider,
+            Provider::OnvistaWeb
+        );
+        assert_eq!(
+            parse("provider", Some("onvista_api")).unwrap().provider,
+            Provider::OnvistaApi
+        );
+        assert!(parse("provider", Some("yahoo")).is_err());
     }
 }

@@ -1,0 +1,71 @@
+{
+  "snapshot": {
+    "instrument": {
+      "entityType": "DERIVATIVE",
+      "entityValue": "128897970",
+      "name": "EUWAX Gold II",
+      "urls": {
+        "WEBSITE": "https://www.onvista.de/derivate/ETCs/128897970-EWG2LD-DE000EWG2LD7"
+      },
+      "isin": "DE000EWG2LD7",
+      "wkn": "EWG2LD"
+    },
+    "quote": {
+      "isoCurrency": "EUR",
+      "codeQualityPrice": "RLT",
+      "open": 111.5,
+      "high": 113.71,
+      "low": 111.02,
+      "last": 112.51,
+      "datetimeLast": "2026-12-11T20:50:02.887+00:00",
+      "totalVolume": 61896,
+      "market": {
+        "name": "Stuttgart",
+        "codeExchange": "STU",
+        "idNotation": 199856773
+      }
+    },
+    "quoteList": {
+      "list": [
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "RLT",
+          "open": 111.5,
+          "high": 113.71,
+          "low": 111.02,
+          "last": 112.51,
+          "datetimeLast": "2026-12-11T20:50:02.887+00:00",
+          "totalVolume": 61896,
+          "market": {
+            "name": "Stuttgart",
+            "codeExchange": "STU",
+            "idNotation": 199856773
+          }
+        },
+        {
+          "isoCurrency": "EUR",
+          "codeQualityPrice": "RLT",
+          "open": 111.76,
+          "high": 113.96,
+          "low": 110.85,
+          "last": 113.04,
+          "datetimeLast": "2026-12-11T21:02:58.464+00:00",
+          "bid": 112.765,
+          "datetimeBid": "2026-12-11T21:00:44.385+00:00",
+          "totalVolume": 10682,
+          "market": {
+            "name": "Tradegate BSX",
+            "codeExchange": "GAT",
+            "idNotation": 510051515
+          }
+        }
+      ]
+    },
+    "derivativesIssuer": {
+      "name": "Börse Stuttgart Commodities"
+    },
+    "derivativesDetails": {
+      "isoCurrency": "EUR"
+    }
+  }
+}

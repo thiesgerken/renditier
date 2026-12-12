@@ -53,4 +53,8 @@ Replacing a user therefore changes their id and ends their sessions. A backup wh
 ambiguous (a user name or id twice) or dangling (an account of a user that is not in the backup)
 is rejected before anything is written, and any error rolls the whole import back.
 
-Prices are not part of the backup; the server fetches them again from onvista.
+Prices are not part of the backup; the server fetches them again from onvista. With the default
+`onvista_web` provider that is only the last month for stocks and nothing past for anything else
+(see "Price providers" in the README). So back up the prices as well: `renditier data --export`
+writes them all, and `renditier data --import` reads them back once `renditier stock --fetch` has
+added the securities (it skips prices of exchanges it doesn't know).

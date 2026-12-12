@@ -57,7 +57,11 @@ pub fn build() -> Command {
         )
 }
 
-pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &ArgMatches) {
+pub async fn handle(
+    pool: Pool<ConnectionManager<PgConnection>>,
+    provider: onvista::Provider,
+    sub_matches: &ArgMatches,
+) {
     let mut connection = pool.get().unwrap();
 
     if let Some(isin_) = sub_matches.get_one::<String>("add") {
@@ -83,7 +87,7 @@ pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &A
 
             info!("Set stock {:?} as persistent", isin_);
         } else {
-            match onvista::get_info(&isin_).await {
+            match onvista::get_info(provider, &isin_).await {
                 Ok((si, exs)) => {
                     let si = StockInfo {
                         persistent: true,
@@ -110,7 +114,7 @@ pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &A
             .load::<StockInfo>(&mut connection)
             .expect("error querying infos");
 
-        let failed_isins = refresh_infos(pool.clone(), &infos)
+        let failed_isins = refresh_infos(pool.clone(), provider, &infos)
             .await
             .expect("error saving stock infos");
 
@@ -172,7 +176,7 @@ pub async fn handle(pool: Pool<ConnectionManager<PgConnection>>, sub_matches: &A
 
         table.printstd();
     } else if *sub_matches.get_one::<bool>("fetch").unwrap() {
-        add_missing_stocks(pool).await;
+        add_missing_stocks(pool, provider).await;
     } else {
         panic!("unexpected options for subcommand 'stock'");
     }
