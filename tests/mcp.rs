@@ -130,6 +130,8 @@ fn insert_fixture(c: &mut PgConnection) -> Fixture {
             price: 105.0,
             onvista_record_id: RECORD,
         })
+        // parallel tests that start in the same microsecond write the same row
+        .on_conflict_do_nothing()
         .execute(c)
         .unwrap();
 
