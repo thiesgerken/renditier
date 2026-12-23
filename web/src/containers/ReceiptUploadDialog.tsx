@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent } from 'react';
-import { sortBy } from 'lodash';
-import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
+import { cn } from 'cn';
+import { countBy, sortBy } from 'lodash';
+import { Check, LoaderCircle, SkipForward, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import FormDialogContent from '../components/FormDialogContent';
-import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
+import { kindOf } from '../components/TransactionKind';
 import { Button } from '../components/ui/button';
 import {
   Dialog,
@@ -15,117 +17,176 @@ import {
 import { formatCurrency, formatDate, formatUnits } from '../format';
 import { abbreviateTitle, findStock } from '../selectors/stocks';
 import { useAppSelector } from '../store';
-import type { ReceiptImport } from '../types/api';
+import type { Transaction } from '../types/api';
 import type { ReceiptUpload } from '../types/store';
 import useQueryParam from '../useQueryParam';
 
-const useImportSummary = () => {
-  const { t } = useTranslation();
+type Outcome = 'pending' | 'booked' | 'skipped' | 'failed';
 
-  return (added: number, skipped: number) =>
-    [
-      t('receipts.added', { count: added }),
-      skipped > 0 && t('receipts.skipped', { count: skipped }),
-    ]
-      .filter(Boolean)
-      .join(' ');
+const OUTCOMES: Record<Outcome, { icon: LucideIcon; className: string }> = {
+  pending: { icon: LoaderCircle, className: 'text-muted-foreground' },
+  booked: { icon: Check, className: 'bg-gain/10 text-gain' },
+  skipped: { icon: SkipForward, className: 'bg-muted text-muted-foreground' },
+  failed: { icon: X, className: 'bg-destructive/10 text-destructive' },
+};
+
+const outcomeOf = (upload: ReceiptUpload): Outcome => {
+  if (upload.status !== 'done') return upload.status;
+  return upload.result.transactions.length > 0 ? 'booked' : 'skipped';
+};
+
+const OutcomeIcon = ({
+  outcome,
+  small = false,
+}: {
+  outcome: Outcome;
+  small?: boolean;
+}) => {
+  const { icon: Icon, className } = OUTCOMES[outcome];
+  return (
+    <span
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full',
+        small ? 'size-5' : 'size-8',
+        className
+      )}
+    >
+      <Icon
+        aria-hidden
+        className={cn(
+          small ? 'size-3' : 'size-4',
+          outcome === 'pending' && 'animate-spin'
+        )}
+      />
+    </span>
+  );
 };
 
 const UploadSummary = ({ uploads }: { uploads: ReceiptUpload[] }) => {
   const { t } = useTranslation();
-  const importSummary = useImportSummary();
 
-  const results = uploads.flatMap(u => (u.status === 'done' ? [u.result] : []));
-  const failed = uploads.filter(u => u.status === 'failed').length;
-  const settled = results.length + failed;
+  const counts = countBy(uploads, outcomeOf);
+  const total = uploads.length;
+  const pending = counts.pending ?? 0;
+  const isUploading = pending > 0;
 
-  if (settled < uploads.length) {
+  return (
+    // The key gives the final outcome an element of its own: screen readers
+    // announce an alert when it appears, not when a status turns into one.
+    <div
+      key={isUploading ? 'progress' : 'outcome'}
+      role={isUploading ? 'status' : 'alert'}
+      className="grid gap-2"
+    >
+      <p>
+        {isUploading
+          ? t('receipts.progress', { settled: total - pending, total })
+          : t('receipts.finished', { count: total })}
+      </p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-2">
+        {(['booked', 'skipped', 'failed'] as const)
+          .filter(outcome => outcome in counts)
+          .map(outcome => (
+            <li key={outcome} className="flex items-center gap-1.5">
+              <OutcomeIcon outcome={outcome} small />
+              <span className="font-medium">
+                {counts[outcome]} {t(`receipts.outcomes.${outcome}`)}
+              </span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+};
+
+const BookedTransaction = ({ transaction }: { transaction: Transaction }) => {
+  const { t } = useTranslation();
+  const stocks = useAppSelector(state => state.stocks);
+
+  const { isin, date, units, amount, fees } = transaction;
+  const { label, icon: Icon, className } = kindOf(transaction);
+  const stock = findStock(stocks, isin);
+
+  return (
+    <div className="flex gap-2">
+      <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', className)} />
+      <div className="min-w-0 flex-1">
+        <p className="wrap-anywhere">
+          {label} {stock ? abbreviateTitle(stock.title, true) : isin}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {formatDate(date)}
+          {units !== 0 &&
+            `, ${t('receipts.units', { units: formatUnits(Math.abs(units), { maxDigits: 3 }) })}`}
+        </p>
+      </div>
+      {/* a fee booked on its own has no amount besides it */}
+      <span className="shrink-0 font-medium tabular-nums">
+        {formatCurrency((amount === 0 ? fees : amount) / 100)}
+      </span>
+    </div>
+  );
+};
+
+const UploadDetails = ({ upload }: { upload: ReceiptUpload }) => {
+  const { t } = useTranslation();
+
+  if (upload.status === 'pending') return null;
+  if (upload.status === 'failed') {
     return (
-      <Alert key="progress" role="status">
-        <LoaderCircle className="animate-spin" />
-        <AlertTitle>{t('receipts.uploading')}</AlertTitle>
-        <AlertDescription>
-          {t('receipts.progress', { settled, total: uploads.length })}
-        </AlertDescription>
-      </Alert>
+      <p className="wrap-anywhere text-destructive">
+        {/* Parser errors start with the file name, for API clients that send
+            several files at once. */}
+        {upload.error.message?.replace(`${upload.name}: `, '')}
+      </p>
     );
   }
 
-  // The keys give the outcome an element of its own: screen readers announce an
-  // alert when it appears, not when a status turns into one.
+  const { transactions, duplicates } = upload.result;
   return (
-    <Alert key="outcome" variant={failed > 0 ? 'destructive' : 'default'}>
-      {failed > 0 ? <CircleAlert /> : <CircleCheck />}
-      <AlertTitle>
-        {failed > 0
-          ? t('receipts.failed', { count: failed })
-          : t('receipts.succeeded')}
-      </AlertTitle>
-      <AlertDescription>
-        {importSummary(
-          results.flatMap(r => r.transactions).length,
-          results.flatMap(r => r.duplicates).length
-        )}
-      </AlertDescription>
-    </Alert>
+    <>
+      {transactions.map(transaction => (
+        <BookedTransaction key={transaction.id} transaction={transaction} />
+      ))}
+      {duplicates.length > 0 && (
+        <p className="text-muted-foreground">
+          {t('receipts.duplicates', { count: duplicates.length })}
+        </p>
+      )}
+      {transactions.length === 0 && duplicates.length === 0 && (
+        <p className="text-muted-foreground">{t('receipts.nothingToBook')}</p>
+      )}
+    </>
   );
 };
 
-const ImportResult = ({ result }: { result: ReceiptImport }) => {
+const UploadItem = ({ upload }: { upload: ReceiptUpload }) => {
   const { t } = useTranslation();
-  const importSummary = useImportSummary();
-  const stocks = useAppSelector(state => state.stocks);
+  const outcome = outcomeOf(upload);
 
   return (
-    <div className="text-muted-foreground">
-      {result.transactions.map(x => {
-        const found = findStock(stocks, x.isin);
-
-        return (
-          <p key={x.id}>
-            {t('receipts.transaction', {
-              date: formatDate(x.date),
-              units: formatUnits(x.units, { maxDigits: 2 }),
-              stock: found ? abbreviateTitle(found.title, true) : x.isin,
-              amount: formatCurrency(x.amount / 100),
-            })}
-          </p>
-        );
-      })}
-      {(result.transactions.length === 0 || result.duplicates.length > 0) && (
-        <p>
-          {importSummary(result.transactions.length, result.duplicates.length)}
+    <li className="flex gap-3 py-3 last:pb-0">
+      <span title={t(`receipts.outcomes.${outcome}`)}>
+        <OutcomeIcon outcome={outcome} />
+        <span className="sr-only">{t(`receipts.outcomes.${outcome}`)}</span>
+      </span>
+      <div className="grid min-w-0 flex-1 content-center gap-1">
+        {/* A failed file has to be found again, so its name is shown in full.
+            Banks put underscores instead of spaces into their file names. */}
+        <p
+          title={upload.name}
+          className={cn(
+            'font-medium',
+            outcome === 'failed' ? 'wrap-anywhere' : 'truncate'
+          )}
+        >
+          {upload.name}
         </p>
-      )}
-    </div>
+        <UploadDetails upload={upload} />
+      </div>
+    </li>
   );
 };
-
-const UploadItem = ({ upload }: { upload: ReceiptUpload }) => (
-  <li className="flex gap-2">
-    {upload.status === 'pending' && (
-      <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" />
-    )}
-    {upload.status === 'done' && (
-      <CircleCheck className="mt-0.5 size-4 shrink-0" />
-    )}
-    {upload.status === 'failed' && (
-      <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
-    )}
-    {/* Banks put underscores instead of spaces into their file names. */}
-    <div className="min-w-0 wrap-anywhere">
-      <p className="font-medium">{upload.name}</p>
-      {upload.status === 'done' && <ImportResult result={upload.result} />}
-      {upload.status === 'failed' && (
-        <p className="text-destructive">
-          {/* Parser errors start with the file name, for API clients that send
-              several files at once. */}
-          {upload.error.message?.replace(`${upload.name}: `, '')}
-        </p>
-      )}
-    </div>
-  </li>
-);
 
 const ReceiptUploadDialog = () => {
   const { t } = useTranslation();
@@ -153,13 +214,13 @@ const ReceiptUploadDialog = () => {
       open={isUploading || (isOpen && uploads.length > 0)}
       onOpenChange={() => !isUploading && close()}
     >
-      <FormDialogContent>
+      <FormDialogContent className="md:max-w-xl">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{t('receipts.title')}</DialogTitle>
           </DialogHeader>
           <UploadSummary uploads={uploads} />
-          <ul className="grid gap-3 text-sm md:max-h-[50vh] md:overflow-y-auto">
+          <ul className="divide-y border-t md:max-h-[50vh] md:overflow-y-auto">
             {sortBy(uploads, u => u.status !== 'failed').map(upload => (
               <UploadItem key={upload.id} upload={upload} />
             ))}
