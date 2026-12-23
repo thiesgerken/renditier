@@ -126,6 +126,15 @@ static ONVISTA_PURCHASE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 
+// Trades carry their "Steuerliche Behandlung" on a page of the receipt itself, so a bare heading
+// would also match a trade we fail to read. These kinds come as a document of their own.
+static COMDIRECT_TAX_NOTICE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"Steuerliche Behandlung: (?:\S+ (?:Dividende|Investment-Ausschüttung)|Fiktiver Verkauf) ",
+    )
+    .unwrap()
+});
+
 fn parse_body(body: &str) -> Result<Vec<ParsedReceiptTransaction>, Box<dyn Error>> {
     let body = body.replace("Depot-Nr.", "Depot-Nr.Depot-Nr."); // Look-ahead not supported by the regex engine
     debug!("body of PDF: {}", body);
@@ -161,7 +170,7 @@ fn parse_body(body: &str) -> Result<Vec<ParsedReceiptTransaction>, Box<dyn Error
         } else if body.contains("für die Verwahrung Ihres Wertpapieres") {
             debug!("Parsing as comdirect fees");
             ts.push(comdirect::parse_fees(&body)?);
-        } else if body.contains("Ertragsgutschrift") {
+        } else if body.contains("Ertragsgutschrift") || body.contains("Dividendengutschrift") {
             if body.contains("Verrechnung über Konto") {
                 debug!("Parsing as comdirect payout (Ertragsgutschrift layout)");
                 ts.push(comdirect::parse_ertragsgutschrift(&body)?);
@@ -169,6 +178,9 @@ fn parse_body(body: &str) -> Result<Vec<ParsedReceiptTransaction>, Box<dyn Error
                 debug!("Parsing as comdirect payout");
                 ts.push(comdirect::parse_payout(&body)?);
             }
+        } else if COMDIRECT_TAX_NOTICE.is_match(&body) {
+            info!("file only contains tax information, ignoring.");
+            return Ok(ts);
         } else {
             info!("{}", body);
             return Err("unknown comdirect receipt type".into());
@@ -320,5 +332,66 @@ mod tests {
             fix_broken_glyphs("WKN / ISIN: A2ÑRT5 / LU2093847569"),
             "WKN / ISIN: A2JRT5 / LU2093847569"
         );
+    }
+
+    #[test]
+    fn parses_comdirect_dividends() {
+        let body = "DD418/03/27\n\
+25449 Quickborn\n\
+\n\
+ 31207 010 Depotnr.: 770639185\n\
+BLZ: 200 411 77\n\
+\n\
+Dividendengutschrift\n\
+\n\
+Depotbestand Wertpapier-Bezeichnung WKN/ISIN\n\
+per 20.05.2026 A3FX8RFIC-Fictional Industries Inc.\n\
+STK 40,000 US31680Q1040Registered Shares DL-,01\n\
+Emissionsland: VEREINIGTE STAATEN\n\
+USD 0,35 Dividende pro Stück für Geschäftsjahr 01.01.26 bis 31.12.26\n\
+zahlbar ab 29.05.2026 Quartalsdividende\n\
+\n\
+Abrechnung Dividendengutschrift\n\
+\n\
+Bruttobetrag: USD 14,00\n\
+15,000 % Quellensteuer USD 2,10 -\n\
+Ausmachender Betrag USD 11,90\n\
+zum Devisenkurs: EUR/USD 1,190000 EUR 10,00\n\
+Verrechnung über Konto (IBAN) Valuta Zu Ihren Gunsten vor Steuern\n\
+DE97 2004 1177 0639 1852 00 EUR 02.06.2026 EUR 10,00\n\
+\n\
+Information zur steuerlichen Behandlung dieses Geschäftsvorganges und den auf\n\
+Ihrem Konto gebuchten Endbetrag finden Sie auf der separaten Steuermitteilung\n\
+\n\
+Ihre comdirect\n";
+
+        let [parsed] = parse_body(body).unwrap().try_into().unwrap();
+        assert_eq!(parsed.content.isin, "US31680Q1040");
+        assert_eq!(parsed.content.amount, 1000);
+        assert_eq!(parsed.content.units, 0.0);
+        assert_eq!(parsed.content.fees, 0);
+        assert_eq!(parsed.account_number, "770639185");
+        assert_eq!(
+            parsed.content.date.to_rfc3339(),
+            "2026-06-01T22:00:00+00:00"
+        );
+    }
+
+    #[test]
+    fn ignores_comdirect_tax_notices_but_not_unknown_receipts_with_a_tax_page() {
+        let parse = |heading: &str| {
+            parse_body(&format!(
+                "comdirect\n\nSteuerliche Behandlung: {heading} vom 29.05.2026\n"
+            ))
+        };
+
+        for heading in [
+            "Ausländische Dividende",
+            "Inländische Investment-Ausschüttung",
+            "Fiktiver Verkauf Investmentfonds",
+        ] {
+            assert!(parse(heading).unwrap().is_empty(), "{heading}");
+        }
+        assert!(parse("Wertpapierumtausch").is_err());
     }
 }
