@@ -1,3 +1,5 @@
+import { useEffect, useEffectEvent } from 'react';
+import { sortBy } from 'lodash';
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,11 +17,7 @@ import { abbreviateTitle, findStock } from '../selectors/stocks';
 import { useAppSelector } from '../store';
 import type { ReceiptImport } from '../types/api';
 import type { ReceiptUpload } from '../types/store';
-
-interface Props {
-  open: boolean;
-  onClose: () => void;
-}
+import useQueryParam from '../useQueryParam';
 
 const useImportSummary = () => {
   const { t } = useTranslation();
@@ -43,7 +41,7 @@ const UploadSummary = ({ uploads }: { uploads: ReceiptUpload[] }) => {
 
   if (settled < uploads.length) {
     return (
-      <Alert>
+      <Alert key="progress" role="status">
         <LoaderCircle className="animate-spin" />
         <AlertTitle>{t('receipts.uploading')}</AlertTitle>
         <AlertDescription>
@@ -53,8 +51,10 @@ const UploadSummary = ({ uploads }: { uploads: ReceiptUpload[] }) => {
     );
   }
 
+  // The keys give the outcome an element of its own: screen readers announce an
+  // alert when it appears, not when a status turns into one.
   return (
-    <Alert variant={failed > 0 ? 'destructive' : 'default'}>
+    <Alert key="outcome" variant={failed > 0 ? 'destructive' : 'default'}>
       {failed > 0 ? <CircleAlert /> : <CircleCheck />}
       <AlertTitle>
         {failed > 0
@@ -127,14 +127,31 @@ const UploadItem = ({ upload }: { upload: ReceiptUpload }) => (
   </li>
 );
 
-const ReceiptUploadDialog = ({ open, onClose }: Props) => {
+const ReceiptUploadDialog = () => {
   const { t } = useTranslation();
   const uploads = useAppSelector(state => state.receipts.uploads);
+  const [openParam, setOpenParam] = useQueryParam('upload');
+  const isOpen = openParam !== null;
+  const isUploading = uploads.some(u => u.status === 'pending');
+
+  // The back button removes the parameter. While files are pending it has to
+  // come back, or the dialog would vanish with the last file and its outcome.
+  // Only when it is missing, not on every render: the router commits the new
+  // location late, and files settling meanwhile would each add a history entry.
+  const isParamMissing = isUploading && !isOpen;
+  const restoreParam = useEffectEvent(() => setOpenParam(true));
+  useEffect(() => {
+    if (isParamMissing) restoreParam();
+  }, [isParamMissing]);
+
+  const close = () => setOpenParam(null);
 
   return (
     <Dialog
-      open={open && uploads.length > 0}
-      onOpenChange={isOpen => !isOpen && onClose()}
+      // A second selection next to a running one could book a receipt twice, so
+      // nothing closes the dialog before every file is settled.
+      open={isUploading || (isOpen && uploads.length > 0)}
+      onOpenChange={() => !isUploading && close()}
     >
       <FormDialogContent>
         <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -143,12 +160,12 @@ const ReceiptUploadDialog = ({ open, onClose }: Props) => {
           </DialogHeader>
           <UploadSummary uploads={uploads} />
           <ul className="grid gap-3 text-sm md:max-h-[50vh] md:overflow-y-auto">
-            {uploads.map(upload => (
+            {sortBy(uploads, u => u.status !== 'failed').map(upload => (
               <UploadItem key={upload.id} upload={upload} />
             ))}
           </ul>
           <DialogFooter className="mt-auto">
-            <Button type="button" onClick={onClose}>
+            <Button type="button" disabled={isUploading} onClick={close}>
               {t('common.close')}
             </Button>
           </DialogFooter>

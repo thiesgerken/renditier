@@ -12,7 +12,7 @@ const initialState: ReceiptsState = { uploads: [] };
 const readFile = (file: File) =>
   new Promise<FileContents>((resolve, reject) => {
     const fr = new FileReader();
-    fr.onerror = reject;
+    fr.onerror = () => reject(fr.error ?? Error('FileReader failed'));
     fr.onload = () => {
       // readAsDataURL always resolves to a string; the check is only what
       // narrows `string | ArrayBuffer | null`.
@@ -31,12 +31,8 @@ const receipts = createSlice({
   name: 'receipts',
   initialState,
   reducers: {
-    // Files picked while an earlier selection is still uploading join its list.
     uploadsQueued: (state, action: PayloadAction<ReceiptUpload[]>) => {
-      const isUploading = state.uploads.some(u => u.status === 'pending');
-      state.uploads = isUploading
-        ? [...state.uploads, ...action.payload]
-        : action.payload;
+      state.uploads = action.payload;
     },
     uploadSettled: (state, action: PayloadAction<ReceiptUpload>) => {
       state.uploads = state.uploads.map(u =>
