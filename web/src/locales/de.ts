@@ -215,8 +215,11 @@ const de: typeof en = {
   receipts: {
     title: 'Abrechnungen hochladen',
     uploading: 'Wird hochgeladen',
-    failed: 'Fehler beim Upload',
-    succeeded: 'Erfolgreich',
+    progress: '{{settled}} von {{total}} Dateien verarbeitet',
+    failed_one: 'Eine Datei ist fehlgeschlagen',
+    failed_other: '{{count}} Dateien sind fehlgeschlagen',
+    succeeded: 'Alle Dateien verarbeitet',
+    added_zero: 'Es wurden keine Transaktionen hinzugefügt.',
     added_one: 'Es wurde eine Transaktion hinzugefügt.',
     added_other: 'Es wurden {{count}} Transaktionen hinzugefügt.',
     skipped_one: 'Eine war bereits gebucht und wurde übersprungen.',

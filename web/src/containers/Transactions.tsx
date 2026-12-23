@@ -259,8 +259,12 @@ const Transactions = () => {
                   accept="application/pdf"
                   multiple
                   onChange={event => {
+                    const files = [...(event.target.files ?? [])];
+                    // Otherwise picking the same files again, to retry failed
+                    // ones, would not fire a change event.
+                    event.target.value = '';
                     setUploading(true);
-                    void dispatch(uploadReceipts(event.target.files ?? []));
+                    void dispatch(uploadReceipts(files));
                   }}
                 />
               </label>

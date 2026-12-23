@@ -1,18 +1,13 @@
-import { createSlice } from '@reduxjs/toolkit';
-import { map } from 'lodash';
+import { createSlice, miniSerializeError, nanoid } from '@reduxjs/toolkit';
+import type { PayloadAction } from '@reduxjs/toolkit';
 
 import { fetchJson } from '../api';
 import type { FileContents, ReceiptImport } from '../types/api';
-import type { ReceiptsState } from '../types/store';
-import { createAppAsyncThunk } from './createAppAsyncThunk';
+import type { AppThunk } from '../store';
+import type { ReceiptsState, ReceiptUpload } from '../types/store';
 import { invalidateTransactions } from './transactions';
 
-const initialState: ReceiptsState = {
-  isUploading: false,
-  data: null,
-  uploadError: null,
-  lastUpload: null,
-};
+const initialState: ReceiptsState = { uploads: [] };
 
 const readFile = (file: File) =>
   new Promise<FileContents>((resolve, reject) => {
@@ -32,42 +27,64 @@ const readFile = (file: File) =>
     fr.readAsDataURL(file);
   });
 
-export const uploadReceipts = createAppAsyncThunk(
-  'receipts/upload',
-  async (inputFiles: FileList | File[], { dispatch }) => {
-    const files = await Promise.all(map(inputFiles, readFile));
-    const response = await fetchJson<ReceiptImport>('/api/receipts', {
-      method: 'POST',
-      body: JSON.stringify(files),
-    });
-
-    dispatch(invalidateTransactions());
-    return response;
-  }
-);
-
 const receipts = createSlice({
   name: 'receipts',
   initialState,
-  reducers: {},
-  extraReducers: builder => {
-    builder
-      .addCase(uploadReceipts.pending, state => {
-        state.isUploading = true;
-      })
-      .addCase(uploadReceipts.fulfilled, (state, action) => {
-        state.isUploading = false;
-        state.data = action.payload;
-        state.lastUpload = Date.now();
-        state.uploadError = null;
-      })
-      .addCase(uploadReceipts.rejected, (state, action) => {
-        state.isUploading = false;
-        state.data = null;
-        state.uploadError = action.error;
-        state.lastUpload = Date.now();
-      });
+  reducers: {
+    // Files picked while an earlier selection is still uploading join its list.
+    uploadsQueued: (state, action: PayloadAction<ReceiptUpload[]>) => {
+      const isUploading = state.uploads.some(u => u.status === 'pending');
+      state.uploads = isUploading
+        ? [...state.uploads, ...action.payload]
+        : action.payload;
+    },
+    uploadSettled: (state, action: PayloadAction<ReceiptUpload>) => {
+      state.uploads = state.uploads.map(u =>
+        u.id === action.payload.id ? action.payload : u
+      );
+    },
   },
 });
+
+const { uploadsQueued, uploadSettled } = receipts.actions;
+
+const uploadReceipt = async (
+  id: string,
+  file: File
+): Promise<ReceiptUpload> => {
+  const { name } = file;
+  try {
+    const result = await fetchJson<ReceiptImport>('/api/receipts', {
+      method: 'POST',
+      body: JSON.stringify([await readFile(file)]),
+    });
+    return { id, name, status: 'done', result };
+  } catch (error) {
+    return { id, name, status: 'failed', error: miniSerializeError(error) };
+  }
+};
+
+// The API books all files of a request or none, so every file gets its own
+// request. One after the other, because the server only recognizes a receipt
+// that was picked twice once the first copy is booked.
+export const uploadReceipts =
+  (files: File[]): AppThunk<Promise<void>> =>
+  async dispatch => {
+    const queue = files.map(file => ({ id: nanoid(), file }));
+    dispatch(
+      uploadsQueued(
+        queue.map(({ id, file }) => ({
+          id,
+          name: file.name,
+          status: 'pending',
+        }))
+      )
+    );
+
+    for (const { id, file } of queue) {
+      dispatch(uploadSettled(await uploadReceipt(id, file)));
+    }
+    dispatch(invalidateTransactions());
+  };
 
 export default receipts.reducer;
