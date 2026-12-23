@@ -24,7 +24,7 @@ const booked = {
 const pdfs = (...names: string[]) => names.map(n => new File(['x'], n));
 
 const listed = () =>
-  [...document.querySelectorAll('li')].map(li => li.textContent);
+  [...document.querySelectorAll('li:has([title])')].map(li => li.textContent);
 
 describe('the receipt upload', () => {
   let navigate: NavigateFunction;
@@ -76,14 +76,33 @@ describe('the receipt upload', () => {
 
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(document.querySelector('[role=alert]')?.textContent).toBe(
-      'Eine Datei ist fehlgeschlagen' +
-        'Es wurde eine Transaktion hinzugefügt. ' +
-        'Eine war bereits gebucht und wurde übersprungen.'
+      '3 Dateien verarbeitet1 gebucht1 übersprungen1 fehlgeschlagen'
     );
     const [bad, good, again] = listed();
     expect(good).toContain('IE00BK5BQT80');
-    expect(bad).toBe('bad.pdfunknown receipt type');
-    expect(again).toContain('Eine war bereits gebucht');
+    expect(bad).toBe('fehlgeschlagenbad.pdfunknown receipt type');
+    expect(again).toBe('übersprungenagain.pdfBereits gebucht');
+  });
+
+  it('shows a dividend by its amount and a separate fee by the fee', async () => {
+    const payout = { ...booked, units: 0, amount: 1300, fees: 0 };
+    const custodyFee = { ...booked, id: 2, units: 0, amount: 0, fees: -66 };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({ transactions: [payout, custodyFee], duplicates: [] })
+        )
+      )
+    );
+    const store = await renderDialog();
+
+    await act(() => store.dispatch(uploadReceipts(pdfs('both.pdf'))));
+
+    const [both] = listed();
+    expect(both).toMatch(/Dividende IE00BK5BQT80.*13,00\s€/);
+    expect(both).toMatch(/Gebühr IE00BK5BQT80.*-0,66\s€/);
+    expect(both).not.toContain('Stück');
   });
 
   it('stays open until every file is settled', async () => {
@@ -137,6 +156,8 @@ describe('the receipt upload', () => {
 
     await act(() => store.dispatch(uploadReceipts(pdfs('moved.pdf'))));
 
-    expect(listed()).toEqual(['moved.pdfThe file could not be read']);
+    expect(listed()).toEqual([
+      'fehlgeschlagenmoved.pdfThe file could not be read',
+    ]);
   });
 });

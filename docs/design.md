@@ -70,6 +70,9 @@ can follow the reason where no rule fits. Colours, type and the logo are in the
 - **The error panel shows the server's own message and offers "Erneut versuchen".** The message
   tells a timeout from a lost session or a bug. The button reloads every failed load of the view
   (`useLoadFailure` collects them), not only the one section.
+- **An upload shows an icon per file: booked, skipped or failed**, failed ones first, with the counts
+  above the list. Among dozens of files, the few that need attention must not have to be read out of
+  the text. Skipped is neutral grey, because nothing is wrong with a receipt that is booked already.
 - **Figures derived from a failed load are hidden**, like KPIs or sums over a failed list. A sum
   over half the data is a wrong number that looks right.
 - **A page whose base data failed shows the error panel, not "not found".** The stock may well
