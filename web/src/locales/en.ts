@@ -214,8 +214,11 @@ const en = {
   receipts: {
     title: 'Upload receipts',
     uploading: 'Uploading',
-    failed: 'Upload failed',
-    succeeded: 'Done',
+    progress: 'Processed {{settled}} of {{total}} files',
+    failed_one: 'One file failed',
+    failed_other: '{{count}} files failed',
+    succeeded: 'All files processed',
+    added_zero: 'No transactions added.',
     added_one: 'Added one transaction.',
     added_other: 'Added {{count}} transactions.',
     skipped_one: 'Skipped one that is booked already.',

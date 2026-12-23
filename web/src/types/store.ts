@@ -72,11 +72,15 @@ export interface PeriodState {
   selected: string;
 }
 
+// One picked file and what became of it.
+export type ReceiptUpload = { id: string; name: string } & (
+  | { status: 'pending' }
+  | { status: 'done'; result: ReceiptImport }
+  | { status: 'failed'; error: StoredError }
+);
+
 export interface ReceiptsState {
-  isUploading: boolean;
-  data: ReceiptImport | null;
-  uploadError: StoredError | null;
-  lastUpload: Timestamp | null;
+  uploads: ReceiptUpload[];
 }
 
 // --------------------------------------------------------------------------

@@ -199,7 +199,6 @@ const Transactions = () => {
   const transactions = useAppSelector(state => state.transactions);
   const accounts = useAppSelector(state => state.accounts);
   const [transactionId, setTransactionId] = useQueryParam('id');
-  const [uploading, setUploading] = useQueryParam('upload');
   const [page, setPage] = useQueryParam('page');
 
   useEffect(() => {
@@ -259,8 +258,11 @@ const Transactions = () => {
                   accept="application/pdf"
                   multiple
                   onChange={event => {
-                    setUploading(true);
-                    void dispatch(uploadReceipts(event.target.files ?? []));
+                    const files = [...(event.target.files ?? [])];
+                    // Otherwise picking the same files again, to retry failed
+                    // ones, would not fire a change event.
+                    event.target.value = '';
+                    void dispatch(uploadReceipts(files));
                   }}
                 />
               </label>
@@ -293,10 +295,7 @@ const Transactions = () => {
         open={transactionId !== null && !isLoading}
         onClose={() => setTransactionId(null)}
       />
-      <ReceiptUploadDialog
-        open={uploading !== null}
-        onClose={() => setUploading(null)}
-      />
+      <ReceiptUploadDialog />
     </>
   );
 };
