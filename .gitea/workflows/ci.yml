@@ -14,6 +14,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Every job compiles from scratch into a fresh checkout, so incremental data is written for nothing,
+# and full debug info is only of use to a debugger. Both cost the runner's SSD gigabytes per run.
+# Line tables keep file and line in backtraces.
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
 jobs:
   check:
     # Runs directly on the runner host, whose Nix store is warm between runs.
